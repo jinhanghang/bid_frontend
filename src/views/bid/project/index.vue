@@ -361,7 +361,7 @@
       <template v-else-if="activeDoc === 'TECHNICAL_SOLUTION'">
         <div class="bid-tech-panel">
           <div class="bid-tech-header">
-            <el-button plain @click="leaveBodyWorkspace">{{ bodyEntryProjectId ? '返回目录' : '退出技术方案' }}</el-button>
+            <el-button v-if="!bodyWorkspace" plain @click="leaveBodyWorkspace">{{ bodyEntryProjectId ? '返回目录' : '退出技术方案' }}</el-button>
             <strong v-if="bodyWorkspace" class="body-project-name">{{ selectedProject?.projectName || '技术方案' }}</strong>
             <el-button plain v-if="!bodyWorkspace" class="tech-guide-btn" @click="startTechnicalGuide">操作引导</el-button>
             <div v-if="!bodyWorkspace" class="bid-tech-steps">
@@ -704,7 +704,7 @@
                 <div v-if="selectedTechnicalLeafDisplayContent" class="section-preview tech-section-preview" :class="{ 'body-preview-fullscreen': bodyFullscreen }" aria-label="正文预览">
                   <div class="section-preview-head" :class="{ 'section-preview-head-inline': bodyWorkspace }">
                     <div class="section-preview-title">
-                      <h3 :title="selectedTechnicalLeaf?.title || '结果预览'">{{ selectedTechnicalLeaf ? selectedTechnicalLeaf.title : '结果预览' }}</h3>
+                      <h3 :title="selectedTechnicalDisplayTitle">{{ selectedTechnicalDisplayTitle }}</h3>
                     </div>
                     <div v-if="selectedTechnicalLeaf" class="section-preview-meta">
                         <span>{{ technicalSectionContentEditMode ? technicalSectionEditorWordCount : outlineActualWordCount(selectedTechnicalLeaf) }} 字</span>
@@ -1766,7 +1766,7 @@
 
     <ImageLibraryPicker
       v-model="imagePickerVisible"
-      :chapter-title="selectedTechnicalLeaf?.title || ''"
+      :chapter-title="selectedTechnicalLeaf ? selectedTechnicalDisplayTitle : ''"
       :enterprise-id="selectedProject?.enterpriseId || auth.enterpriseId || ''"
       @insert="insertTechnicalImage"
     />
@@ -1806,6 +1806,7 @@ import BidTenderOriginalPreview from '@/views/dashboard/components/BidTenderOrig
 import BidHomeStructuredResult from '@/views/dashboard/components/BidHomeStructuredResult.vue'
 import { getHomeTenderParse } from '@/api/homeTenderParse'
 import { visibleHomeCategories } from '@/utils/bidHomeParse'
+import { outlineDisplayTitle, outlineDisplayTitleMap } from '@/utils/outlineDisplayNumbering'
 import { ArrowDown, Close, Delete, Document, EditPen, Loading, Plus, Refresh, Search, SortDown, SortUp, UploadFilled } from '@element-plus/icons-vue'
 import { useBidProjectPage } from './composables/useBidProjectPage'
 
@@ -1897,6 +1898,10 @@ async function openTechnicalSectionAction(node) {
   technicalRevisions.value?.openRewrite(node)
 }
 
+const technicalDisplayTitles = computed(() => outlineDisplayTitleMap(technicalOutlines.value))
+const selectedTechnicalDisplayTitle = computed(() => selectedTechnicalLeaf.value
+  ? technicalDisplayTitles.value.get(String(selectedTechnicalLeaf.value.id)) || selectedTechnicalLeaf.value.title
+  : '结果预览')
 const bodyZoom = ref(100)
 const bodyPaperWidth = ref(790)
 const bodyPreviewViewport = ref(null)
@@ -1956,7 +1961,7 @@ function toggleOutlineBranch(id) {
 
 function leaveBodyWorkspace() {
   if (bodyEntryProjectId) {
-    if (technicalSectionContentDirty.value) return ElMessage.warning('请先保存或取消正文修改')
+    if (technicalSectionContentEditMode.value && technicalSectionContentDirty.value) return ElMessage.warning('请先保存或取消正文修改')
     return router.replace({ path: '/dashboard', query: { step: 'parse', projectId: bodyEntryProjectId, view: 'outline' } })
   }
   activeDoc.value = ''
@@ -2002,6 +2007,36 @@ const activeGuideSteps = computed(() => {
 const currentWorkbenchGuide = computed(() => activeGuideSteps.value[workbenchGuideIndex.value] || activeGuideSteps.value[0])
 const workbenchGuideProgress = computed(() => ((workbenchGuideIndex.value + 1) / activeGuideSteps.value.length) * 100)
 let workbenchGuideTarget = null
+let workbenchGuideTimer = null
+let workbenchGuideDisposed = false
+
+function clearWorkbenchGuideTimer() {
+  if (workbenchGuideTimer !== null) window.clearTimeout(workbenchGuideTimer)
+  workbenchGuideTimer = null
+}
+function guideCanOpen(mode) {
+  if (workbenchGuideDisposed || bodyEntryProjectId || bodyWorkspace.value) return false
+  if (mode === 'technical') return activeDoc.value === 'TECHNICAL_SOLUTION'
+  if (mode === 'bidDocument') return activeDoc.value === 'BID_DOCUMENT'
+  return !activeDoc.value
+}
+function scheduleWorkbenchGuide(mode, delay = 300) {
+  clearWorkbenchGuideTimer()
+  if (!guideCanOpen(mode)) return
+  const key = mode === 'technical' ? TECHNICAL_GUIDE_KEY
+    : mode === 'bidDocument' ? BID_DOCUMENT_GUIDE_KEY : WORKBENCH_GUIDE_KEY
+  const disabled = () => {
+    try { return window.localStorage.getItem(key) === '1' } catch (_) { return false }
+  }
+  if (disabled()) return
+  workbenchGuideTimer = window.setTimeout(() => {
+    workbenchGuideTimer = null
+    if (!guideCanOpen(mode) || disabled()) return
+    if (mode === 'technical') startTechnicalGuide()
+    else if (mode === 'bidDocument') startBidDocumentGuide()
+    else startWorkbenchGuide()
+  }, delay)
+}
 
 function clearWorkbenchGuideTarget() {
   workbenchGuideTarget?.classList.remove('workbench-guide-target')
@@ -2010,30 +2045,35 @@ function clearWorkbenchGuideTarget() {
 async function focusWorkbenchGuideTarget() {
   clearWorkbenchGuideTarget()
   await nextTick()
+  if (!workbenchGuideVisible.value || !guideCanOpen(workbenchGuideMode.value)) return
   workbenchGuideTarget = document.querySelector(currentWorkbenchGuide.value.target)
   if (!workbenchGuideTarget) return
   workbenchGuideTarget.classList.add('workbench-guide-target')
   workbenchGuideTarget.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
 }
 function startWorkbenchGuide() {
+  if (!guideCanOpen('workbench')) return
   workbenchGuideMode.value = 'workbench'
   workbenchGuideIndex.value = 0
   workbenchGuideVisible.value = true
   focusWorkbenchGuideTarget()
 }
 function startTechnicalGuide() {
+  if (!guideCanOpen('technical')) return
   workbenchGuideMode.value = 'technical'
   workbenchGuideIndex.value = 0
   workbenchGuideVisible.value = true
   focusWorkbenchGuideTarget()
 }
 function startBidDocumentGuide() {
+  if (!guideCanOpen('bidDocument')) return
   workbenchGuideMode.value = 'bidDocument'
   workbenchGuideIndex.value = 0
   workbenchGuideVisible.value = true
   focusWorkbenchGuideTarget()
 }
 function closeWorkbenchGuide() {
+  clearWorkbenchGuideTimer()
   workbenchGuideVisible.value = false
   clearWorkbenchGuideTarget()
 }
@@ -2061,17 +2101,10 @@ function nextWorkbenchGuide() {
   workbenchGuideIndex.value += 1
   focusWorkbenchGuideTarget()
 }
-watch(activeDoc, (value, oldValue) => {
-  if (value === 'TECHNICAL_SOLUTION' && oldValue !== 'TECHNICAL_SOLUTION') {
-    let disabled = false
-    try { disabled = window.localStorage.getItem(TECHNICAL_GUIDE_KEY) === '1' } catch (_) { /* 忽略本地存储限制 */ }
-    if (!disabled) window.setTimeout(startTechnicalGuide, 300)
-    return
-  }
-  if (value !== 'BID_DOCUMENT' || oldValue === 'BID_DOCUMENT') return
-  let disabled = false
-  try { disabled = window.localStorage.getItem(BID_DOCUMENT_GUIDE_KEY) === '1' } catch (_) { /* 忽略本地存储限制 */ }
-  if (!disabled) window.setTimeout(startBidDocumentGuide, 300)
+watch([activeDoc, bodyWorkspace], ([value]) => {
+  closeWorkbenchGuide()
+  if (value === 'TECHNICAL_SOLUTION') scheduleWorkbenchGuide('technical')
+  else if (value === 'BID_DOCUMENT') scheduleWorkbenchGuide('bidDocument')
 }, { flush: 'post' })
 function handleWorkbenchGuideKeydown(event) {
   if (!workbenchGuideVisible.value) return
@@ -2081,13 +2114,11 @@ function handleWorkbenchGuideKeydown(event) {
 }
 onMounted(() => {
   window.addEventListener('keydown', handleWorkbenchGuideKeydown)
-  let disabled = false
-  try { disabled = window.localStorage.getItem(WORKBENCH_GUIDE_KEY) === '1' } catch (_) { /* 忽略本地存储限制 */ }
-  if (!disabled) window.setTimeout(() => {
-    if (!bodyEntryProjectId && !activeDoc.value) startWorkbenchGuide()
-  }, 450)
+  scheduleWorkbenchGuide('workbench', 450)
 })
 onBeforeUnmount(() => {
+  workbenchGuideDisposed = true
+  clearWorkbenchGuideTimer()
   window.removeEventListener('keydown', handleWorkbenchGuideKeydown)
   clearWorkbenchGuideTarget()
 })
@@ -2105,7 +2136,7 @@ const OutlineTree = defineComponent({
   emits: ['word-change', 'batch-word', 'add-node', 'update:selected', 'move', 'preview', 'section-generate', 'toggle-branch'],
   setup(props, { emit }) {
     const nodeKey = (node, depth = 0) => String(node?.id || `${depth}-${node?.title || 'node'}`)
-    const renderNode = (node, depth = 0) => {
+    const renderNode = (node, depth = 0, position = 1) => {
       const hasChildren = node.children?.length
       const key = nodeKey(node, depth)
       const closed = props.closedIds?.has(key)
@@ -2124,7 +2155,7 @@ const OutlineTree = defineComponent({
         })
         : null
       const isSelected = props.mode === 'generate' && !hasChildren && String(props.selectedId || '') === String(node.id || '')
-      const title = h('span', { class: ['tree-title', hasChildren ? 'parent' : 'leaf'] }, node.title)
+      const title = h('span', { class: ['tree-title', hasChildren ? 'parent' : 'leaf'], title: outlineDisplayTitle(node.title, depth, position) }, outlineDisplayTitle(node.title, depth, position))
       const controls = []
       if (props.mode === 'word') {
         if (hasChildren) {
@@ -2161,10 +2192,10 @@ const OutlineTree = defineComponent({
       if (props.simple && !hasChildren) controls.push(h('span', { class: 'simple-level' }, node.headingType || 'H4'))
       return h('div', { class: 'tree-node-wrap', key }, [
         h('div', { key: `${key}-row`, class: ['tree-row', `level-${depth}`, props.mode === 'generate' && !hasChildren ? 'clickable generate-row' : '', isSelected ? 'selected' : ''], style: { paddingLeft: `${depth * 20}px` }, onClick: () => { if (props.mode === 'generate' && !hasChildren) emit('preview', node) } }, [checkbox, disclosure, title, h('div', { class: ['tree-controls', props.mode === 'generate' && !hasChildren ? 'generate-controls' : ''] }, controls)]),
-        hasChildren && !closed ? h('div', { key: `${key}-children`, class: 'tree-children' }, node.children.map((child) => renderNode(child, depth + 1))) : null
+        hasChildren && !closed ? h('div', { key: `${key}-children`, class: 'tree-children' }, node.children.map((child, index) => renderNode(child, depth + 1, index + 1))) : null
       ])
     }
-    return () => h('div', { class: 'outline-tree' }, props.nodes.map((node) => renderNode(node, 0)))
+    return () => h('div', { class: 'outline-tree' }, props.nodes.map((node, index) => renderNode(node, 0, index + 1)))
   }
 })
 

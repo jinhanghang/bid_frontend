@@ -33,6 +33,14 @@ export function saveBidHomeDraft(userId, value) {
   draft = copy({ ...defaults(), ...value })
 }
 
+// 返回首页开始下一份标书时，释放附件；常用篇幅、类型和表格偏好继续保留。
+export function clearBidHomeDraftFiles(userId) {
+  bindOwner(userId)
+  draft = { ...draft, file: null, checklistFile: null }
+  pending = false
+  return copy(draft)
+}
+
 export function markBidHomeDraftPending(userId) {
   bindOwner(userId)
   pending = Boolean(ownerId && draft.file)

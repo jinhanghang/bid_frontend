@@ -130,12 +130,12 @@ import { ArrowDown, ArrowRight, Close, Collection, Document, FolderOpened, Grid,
 import { getDashboardSummary } from '@/api/dashboard'
 import { pageKnowledgeBases } from '@/api/knowledge'
 import { useAuthStore } from '@/stores/auth'
-import { getBidHomeDraft, saveBidHomeDraft, homeTenderAccept, validateHomeTender } from '@/utils/bidHomeDraft'
+import { getBidHomeDraft, saveBidHomeDraft, clearBidHomeDraftFiles, homeTenderAccept, validateHomeTender } from '@/utils/bidHomeDraft'
 import BidHomeParseWorkspace from './components/BidHomeParseWorkspace.vue'
 import { uploadTenderProject, pageBidProjects } from '@/api/bidProject'
 import { pageEnterprises } from '@/api/enterprise'
 import { pageUsers } from '@/api/systemUser'
-import { findHomeUpload, rememberHomeUpload } from '@/utils/bidHomeParse'
+import { findHomeUpload, rememberHomeUpload, clearHomeUpload } from '@/utils/bidHomeParse'
 import {projectEntryRoute} from '@/utils/projectEntry'
 
 const auth = useAuthStore()
@@ -187,6 +187,7 @@ const knowledgeError = ref(false)
 let knowledgeTimer
 let knowledgeSequence = 0
 let recentSequence = 0
+let uploadSequence = 0
 let disposed = false
 
 watch(form, () => saveBidHomeDraft(owner.value, form), { deep: true })
@@ -213,13 +214,28 @@ watch(owner, () => {
   recentProjects.value = []
   loadRecent()
 })
+function resetHomeUpload() {
+  uploadSequence += 1
+  openingWorkbench.value = false
+  dragging.value = false
+  scopeVisible.value = false
+  scopeSequence += 1
+  scopeForm.enterpriseId = ''
+  scopeForm.ownerUserId = ''
+  clearHomeUpload(owner.value)
+  Object.assign(form, clearBidHomeDraftFiles(owner.value))
+  if (tenderInput.value) tenderInput.value.value = ''
+  if (checklistInput.value) checklistInput.value.value = ''
+}
+// 解析页返回首页时组件不会销毁；重新进入首页时也不能恢复上一份附件。
+watch(parseProjectId, id => { if (!id) resetHomeUpload() }, { immediate: true })
 onMounted(() => { loadRecent(); window.addEventListener('resize', onResize) })
 onBeforeUnmount(() => { disposed = true; knowledgeSequence += 1; recentSequence += 1; projectListSequence += 1; clearTimeout(knowledgeTimer); window.removeEventListener('resize', onResize) })
 function onResize() { viewportWidth.value = window.innerWidth }
 function chooseTender() { if (!openingWorkbench.value) tenderInput.value?.click() }
 function onTenderInput(event) { const file = event.target.files?.[0]; if (file) selectTender(file); event.target.value = '' }
 function selectTender(file) { if (openingWorkbench.value) return; const error = validateHomeTender(file); if (error) return ElMessage.warning(error); form.file = file }
-function clearTender() { form.file = null; if (tenderInput.value) tenderInput.value.value = '' }
+function clearTender() { clearHomeUpload(owner.value); form.file = null; if (tenderInput.value) tenderInput.value.value = '' }
 function onDragLeave(event) { if (!event.currentTarget.contains(event.relatedTarget)) dragging.value = false }
 function onDrop(event) { dragging.value = false; const files = event.dataTransfer?.files; if (!files?.length) return; if (files.length > 1) return ElMessage.warning('一次请选择一份招标文件'); selectTender(files[0]) }
 function fileSize(size) { return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.ceil(size / 1024))} KB` }
@@ -292,20 +308,21 @@ async function uploadAndOpenParse() {
   if (isPlatformUser.value && (!scopeForm.enterpriseId || !scopeForm.ownerUserId)) return ElMessage.warning('请选择所属企业和项目负责人')
   openingWorkbench.value = true
   const requestOwner = owner.value
+  const sequence = ++uploadSequence
   const file = form.file
   try {
     const body = new FormData()
     body.append('file', file)
     if (isPlatformUser.value) { body.append('enterpriseId', scopeForm.enterpriseId); body.append('ownerUserId', scopeForm.ownerUserId) }
     const result = await uploadTenderProject(body)
-    if (disposed || requestOwner !== owner.value) return
+    if (disposed || requestOwner !== owner.value || sequence !== uploadSequence) return
     const projectId = result?.project?.id
     if (!projectId) throw new Error('上传成功但未返回项目编号，请刷新首页查看最近标书')
     rememberHomeUpload(owner.value, file, projectId)
     scopeVisible.value = false
     await openParse(projectId, true)
-  } catch (error) { if (!error.__alreadyNotified) ElMessage.error(error.message || '招标文件上传失败，请重试') }
-  finally { if (!disposed) openingWorkbench.value = false }
+  } catch (error) { if (!disposed && sequence === uploadSequence && requestOwner === owner.value && !error.__alreadyNotified) ElMessage.error(error.message || '招标文件上传失败，请重试') }
+  finally { if (!disposed && sequence === uploadSequence) openingWorkbench.value = false }
 }
 function openParse(projectId, autoStart = false) { return router.replace({ path: '/dashboard', query: { step: 'parse', projectId, ...(autoStart ? { autoStart: '1' } : {}) } }) }
 function returnToHome() { router.replace({ path: '/dashboard' }); loadRecent() }
