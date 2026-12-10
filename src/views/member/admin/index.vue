@@ -374,7 +374,7 @@
     </el-dialog>
 
 
-    <el-dialog v-model="modelDialog.visible" :title="modelDialog.form.id ? '编辑模型配置' : '新增模型配置'" width="820px" destroy-on-close>
+    <el-dialog v-model="modelDialog.visible" :title="modelDialog.form.id ? '编辑模型配置' : '新增模型配置'" width="820px" top="8vh" destroy-on-close>
       <el-alert type="warning" :closable="false" show-icon class="model-alert">
         模型名称、接口地址、密钥引用仅超级管理员可见。启用的 Chat 模型会供用户在创建AI文档、AI标书时选择，创建后锁定且不会被运行策略替换。
       </el-alert>
@@ -397,6 +397,9 @@
           </el-form-item></el-col>
           <el-col :span="12"><el-form-item label="API地址"><el-input v-model="modelDialog.form.apiBase" placeholder="为空使用 application.yml" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="密钥引用"><el-input v-model="modelDialog.form.apiKeyRef" placeholder="如 DASHSCOPE_API_KEY" /></el-form-item></el-col>
+          <el-col v-if="modelDialog.form.modelType === 'chat'" :span="12"><el-form-item label="默认输出Token"><el-input-number v-model="modelDialog.form.maxTokens" :min="1" :max="modelDialog.form.maxOutputTokens || undefined" :precision="0" :step="1024" style="width:100%" /></el-form-item></el-col>
+          <el-col v-if="modelDialog.form.modelType === 'chat'" :span="12"><el-form-item label="最大输出上限"><el-input-number v-model="modelDialog.form.maxOutputTokens" :min="1" :precision="0" :step="1024" style="width:100%" /></el-form-item></el-col>
+          <el-col v-if="modelDialog.form.modelType === 'chat'" :span="24"><p class="form-tip">单位为Token，按服务商支持值填写。整文件检查默认申请32768，实际请求受最大输出上限限制；上限4096会将请求限制为4096。提高上限时，可保持默认输出值不变。</p></el-col>
           <el-col :span="12"><el-form-item label="排序"><el-input-number v-model="modelDialog.form.sortNo" :min="0" style="width: 100%" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="状态"><el-switch v-model="modelDialog.form.status" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="停用" /></el-form-item></el-col>
           <el-col :span="24"><el-form-item label="备注"><el-input v-model="modelDialog.form.remark" type="textarea" :rows="3" placeholder="建议写清楚模型成本、速度、上下文能力或稳定性说明" /></el-form-item></el-col>
@@ -847,7 +850,7 @@ function emptyPlan() {
 }
 
 function emptyModel() {
-  return { provider: 'bailian', modelName: '', displayName: '', modelType: 'chat', sceneCode: '', aiLevel: null, apiBase: '', apiKeyRef: 'DASHSCOPE_API_KEY', temperature: 0.7, maxTokens: 8192, sortNo: 10, defaultFlag: 0, status: 1, remark: '' }
+  return { provider: 'bailian', modelName: '', displayName: '', modelType: 'chat', sceneCode: '', aiLevel: null, apiBase: '', apiKeyRef: 'DASHSCOPE_API_KEY', temperature: 0.7, maxTokens: 8192, maxOutputTokens: null, sortNo: 10, defaultFlag: 0, status: 1, remark: '' }
 }
 
 function emptyRoute() {
@@ -935,6 +938,19 @@ async function saveModel() {
     return
   }
   const payload = { ...modelDialog.form }
+  if (payload.modelType === 'chat') {
+    const ceiling = Number(payload.maxOutputTokens), defaultOutput = Number(payload.maxTokens)
+    if (!Number.isInteger(ceiling) || ceiling <= 0 || !Number.isInteger(defaultOutput) || defaultOutput <= 0) {
+      ElMessage.warning('请填写有效的默认输出Token和最大输出上限，并确认不超过服务商支持范围')
+      return
+    }
+    if (defaultOutput > ceiling) {
+      ElMessage.warning('默认输出Token不能大于最大输出上限')
+      return
+    }
+    payload.maxTokens = defaultOutput
+    payload.maxOutputTokens = ceiling
+  }
   payload.sceneCode = null
   payload.aiLevel = null
   if (payload.id) await updateAiModel(payload.id, payload)

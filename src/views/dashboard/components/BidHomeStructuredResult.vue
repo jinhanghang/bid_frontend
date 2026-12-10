@@ -1,5 +1,6 @@
 <template>
-  <div v-if="blocks.length" class="structured-result">
+  <div v-if="category.code === 'OVERVIEW'" class="overview-result"><MarkdownContent :content="overviewContent" /></div>
+  <div v-else-if="blocks.length" class="structured-result">
     <template v-for="(block, index) in blocks" :key="index">
       <h3 v-if="block.kind === 'heading'" class="score-group-title">{{ block.title }}</h3>
       <div v-else-if="block.kind === 'scoreDetails'" class="score-details">
@@ -29,12 +30,23 @@
 import { computed } from 'vue'
 import MarkdownContent from '@/components/ai/MarkdownContent.vue'
 import { buildHomeResultBlocks } from './bidHomeResultBlocks.js'
+import { overviewMarkdown } from './bidHomeOverview.js'
 
 const props = defineProps({ category: { type: Object, required: true } })
+const overviewContent = computed(() => overviewMarkdown(props.category.content))
 const blocks = computed(() => buildHomeResultBlocks(props.category))
 </script>
 
 <style scoped>
+.overview-result { color: #30343d; font-size: 13px; overflow-wrap: anywhere; }
+.overview-result :deep(.markdown-content) { font-size: 13px; line-height: 1.85; }
+.overview-result :deep(.markdown-content h1), .overview-result :deep(.markdown-content h2), .overview-result :deep(.markdown-content h3), .overview-result :deep(.markdown-content h4) { margin: 16px 0 7px; font-size: 13px; line-height: 1.7; font-weight: 700; color: #252a32; }
+.overview-result :deep(.markdown-content > :first-child) { margin-top: 0; }
+.overview-result :deep(.markdown-content ul), .overview-result :deep(.markdown-content ol) { margin: 4px 0 10px; padding-inline-start: 1.8em; }
+.overview-result :deep(.markdown-content li) { margin: 3px 0; padding-inline-start: 2px; line-height: 1.85; }
+.overview-result :deep(.markdown-content p) { margin: 5px 0 9px; line-height: 1.85; white-space: pre-wrap; }
+.overview-result :deep(.markdown-content .blank-line) { height: 3px; margin: 0; }
+
 .structured-result { display: grid; gap: 16px; min-width: 0; }
 .score-group-title { margin: 0; font-size: 15px; }
 .score-detail { padding: 12px 0; border-bottom: 1px solid #eeeaf5; }

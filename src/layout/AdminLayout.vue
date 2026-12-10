@@ -241,6 +241,7 @@ const productMenus = computed(() => {
   }
   return [
   { title: '首页', path: '/dashboard', icon: House },
+  { title: '标书检查', path: '/bid-check', icon: Files },
   { title: '标讯商机', path: '/tender/notice', icon: DataAnalysis },
   { title: 'AI标书', path: '/ai-bid', icon: Files },
   { title: '资料库', path: '/materials/company', activePrefixes: ['/materials/company', '/materials/images'], icon: DataAnalysis },

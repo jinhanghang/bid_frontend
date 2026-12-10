@@ -4060,3 +4060,8 @@
   .body-preview-fullscreen .section-preview-head { grid-template-columns: minmax(0,1fr) auto; gap: 6px 8px; padding: 6px 10px; }
   .body-preview-fullscreen .section-preview-actions { grid-column: 1 / -1; }
 }
+
+/* Shared by embedded and teleported fullscreen previews. */
+.body-section-navigation { display:flex; align-items:center; justify-content:center; gap:14px; flex-shrink:0; padding:8px 12px; border-top:1px solid #eeeaf5; background:#fff; }
+.body-section-navigation > span { min-width:92px; text-align:center; font-size:12px; color:#77758c; font-variant-numeric:tabular-nums; }
+.body-preview-fullscreen .body-section-navigation { padding:10px 16px; }

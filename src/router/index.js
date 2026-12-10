@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 const AdminLayout = () => import('@/layout/AdminLayout.vue')
 const Login = () => import('@/views/login/index.vue')
 const Dashboard = () => import('@/views/dashboard/index.vue')
+const BidCheck = () => import('@/views/bid/check/index.vue')
 const GenericCrudView = () => import('@/views/common/GenericCrudView.vue')
 const BidProject = () => import('@/views/bid/project/chat.vue')
 const BidProjectLegacy = () => import('@/views/bid/project/index.vue')
@@ -37,6 +38,7 @@ const routes = [
     redirect: '/dashboard',
     children: [
       { path: 'dashboard', component: Dashboard, meta: { title: '首页' } },
+      { path: 'bid-check', component: BidCheck, meta: { title: '标书检查', requiresBusiness: true } },
       { path: 'ai-bid', component: BidProject, meta: { title: 'AI标书', requiresBusiness: true } },
       { path: 'ai-bid/editor', redirect: '/ai-bid' },
       { path: 'ai-bid/workbench', component: BidProjectLegacy, meta: { title: 'AI标书专业工作台', requiresBusiness: true } },

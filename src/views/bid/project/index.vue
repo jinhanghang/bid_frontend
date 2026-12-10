@@ -662,11 +662,12 @@
                       <el-button size="small" @click="collapseBodyOutline">全部收起</el-button>
                       <el-button size="small" :disabled="!canEditTechnicalOutline" @click="toggleTechnicalEditMode">编辑目录</el-button>
                     </div>
-                    <div v-if="bodyTab !== 'outline'" class="body-reference">
-                      <BidTenderOriginalPreview v-if="bodyTab === 'source' && selectedProject?.tenderFileId"
-                        :key="selectedProject.id" :project-id="String(selectedProject.id)"
+                    <div v-if="bodySourceVisited && selectedProject?.tenderFileId" v-show="bodyTab === 'source'" class="body-reference">
+                      <BidTenderOriginalPreview :key="`${selectedProject.id}:${selectedProject.tenderFileId}`" :project-id="String(selectedProject.id)"
                         :file-id="selectedProject.tenderFileId" :file-name="selectedProject.tenderFileName || ''" />
-                      <BidHomeStructuredResult v-else-if="bodyCategory" :category="bodyCategory" />
+                    </div>
+                    <div v-if="bodyTab !== 'outline' && (bodyTab !== 'source' || !selectedProject?.tenderFileId)" class="body-reference">
+                      <BidHomeStructuredResult v-if="bodyCategory" :category="bodyCategory" />
                       <el-empty v-else :image-size="64" :description="bodyTab === 'source' ? '暂无招标文件' : '暂无可展示的解析内容'" />
                     </div>
                     <el-scrollbar v-show="bodyTab === 'outline'" class="tech-detail-outline-scroll">
@@ -682,6 +683,7 @@
                       <el-empty v-else-if="!technicalOutlines.length" description="暂无目录，请在左侧完善采购需求，点击下方生成按钮" />
                       <template v-else>
                         <OutlineTree
+                          ref="bodyOutlineTreeRef"
                           :nodes="technicalOutlines"
                           mode="generate"
                           :selected-id="selectedTechnicalLeaf?.id"
@@ -701,7 +703,7 @@
             <div class="bid-tech-right">
               <template v-if="technicalGeneratedView">
                 <Teleport to="body" :disabled="!bodyFullscreen">
-                <div v-if="selectedTechnicalLeafDisplayContent" class="section-preview tech-section-preview" :class="{ 'body-preview-fullscreen': bodyFullscreen }" aria-label="正文预览">
+                <div v-if="selectedTechnicalLeaf" class="section-preview tech-section-preview" :class="{ 'body-preview-fullscreen': bodyFullscreen }" aria-label="正文预览">
                   <div class="section-preview-head" :class="{ 'section-preview-head-inline': bodyWorkspace }">
                     <div class="section-preview-title">
                       <h3 :title="selectedTechnicalDisplayTitle">{{ selectedTechnicalDisplayTitle }}</h3>
@@ -750,7 +752,7 @@
                   />
                   <div v-if="technicalSectionContentEditMode" class="section-editor-tip">直接修改正文、标题或表格；Ctrl + S 保存，取消可放弃本次修改。</div>
                   <div ref="bodyPreviewViewport" class="body-preview-viewport">
-                    <div class="body-preview-paper" :style="{ width: bodyPaperWidth + 'px', zoom: bodyZoom / 100 }">
+                    <div v-if="selectedTechnicalLeafDisplayContent || technicalSectionContentEditMode" class="body-preview-paper" :style="{ width: bodyPaperWidth + 'px', zoom: bodyZoom / 100 }">
                   <SectionVisualEditor
                     v-if="technicalSectionContentEditMode"
                     ref="technicalSectionEditorRef"
@@ -768,7 +770,13 @@
                     @delete-reference="deleteTechnicalImageReference"
                   />
                     </div>
+                    <el-empty v-else description="本节尚未编写，可继续查看下一节" :image-size="64" />
                   </div>
+                  <nav class="body-section-navigation" aria-label="正文章节翻页">
+                    <el-button size="small" :disabled="sectionPreviewNav.disabled.value || !sectionPreviewNav.previous.value" :title="sectionPreviewNav.previous.value?.title || '已经是第一节'" @click="sectionPreviewNav.navigate(-1)">上一节</el-button>
+                    <span aria-live="polite">第 {{ sectionPreviewNav.position.value }} / {{ sectionPreviewNav.total.value }} 节</span>
+                    <el-button size="small" :disabled="sectionPreviewNav.disabled.value || !sectionPreviewNav.next.value" :title="sectionPreviewNav.next.value?.title || '已经是最后一节'" @click="sectionPreviewNav.navigate(1)">下一节</el-button>
+                  </nav>
                   <div class="body-zoom-bar" aria-label="正文显示比例">
                     <el-button class="preview-fullscreen-toggle" text size="small" :aria-label="bodyFullscreen ? '退出正文全屏预览' : '正文全屏预览'" :aria-pressed="bodyFullscreen" :title="bodyFullscreen ? '退出全屏（Esc）' : '全屏预览'" @click="toggleBodyFullscreen"><span aria-hidden="true">⛶</span> {{ bodyFullscreen ? '退出全屏' : '全屏预览' }}</el-button>
                     <el-button text size="small" aria-label="缩小正文" :disabled="bodyZoom <= 50" @click="bodyZoom = Math.max(50, bodyZoom - 10)">−</el-button>
@@ -1799,6 +1807,7 @@ import ImageLibraryPicker from '@/components/ImageLibraryPicker.vue'
 import SectionContentPreview from '@/components/SectionContentPreview.vue'
 import SectionVisualEditor from '@/components/SectionVisualEditor.vue'
 import {usePreviewFullscreen} from '@/utils/usePreviewFullscreen'
+import { useSectionPreviewNavigation } from '@/utils/useSectionPreviewNavigation'
 import TechnicalSectionRevisionDialog from '@/components/TechnicalSectionRevisionDialog.vue'
 import {sectionRewriteSource} from '@/utils/sectionRewrite'
 import TechnicalExportStyleDialog from '@/components/TechnicalExportStyleDialog.vue'
@@ -1884,6 +1893,15 @@ const bodyEntryBlocked = computed(() => !!bodyEntryProjectId && (bodyEntryState.
 const bodyPanelNarrow = ref(false)
 const outlineClosed = ref(new Set())
 const bodyTab = ref('outline')
+// Keep the same iframe mounted across tabs; release it when this project/file session ends.
+const bodySourceVisited = ref(false)
+watch([bodyWorkspace, () => selectedProject.value?.id, () => selectedProject.value?.tenderFileId], () => {
+  bodySourceVisited.value = false
+  if (bodyTab.value === 'source') bodyTab.value = 'outline'
+}, { flush: 'sync' })
+watch(bodyTab, tab => {
+  if (tab === 'source' && selectedProject.value?.tenderFileId) bodySourceVisited.value = true
+}, { flush: 'sync' })
 const bodyReference = ref(null)
 const technicalRevisions = ref(null)
 async function openTechnicalSectionAction(node) {
@@ -1906,7 +1924,29 @@ const bodyZoom = ref(100)
 const bodyPaperWidth = ref(790)
 const bodyPreviewViewport = ref(null)
 const {fullscreen:bodyFullscreen,setFullscreen:setBodyFullscreen,toggleFullscreen:toggleBodyFullscreen}=usePreviewFullscreen(bodyPreviewViewport)
-watch([bodyWorkspace,()=>selectedProject.value?.id,()=>Boolean(selectedTechnicalLeafDisplayContent.value)],()=>{setBodyFullscreen(false)})
+watch([bodyWorkspace,()=>selectedProject.value?.id],()=>{setBodyFullscreen(false)})
+watch(() => selectedTechnicalLeaf.value?.id, id => { if (id == null) setBodyFullscreen(false) })
+const sectionPreviewNav = useSectionPreviewNavigation({
+  nodes: technicalOutlines, selected: selectedTechnicalLeaf, select: selectTechnicalLeaf,
+  viewport: bodyPreviewViewport, blocked: technicalSectionContentSaving,
+  onSelected: async node => {
+    const nextClosed = new Set(outlineClosed.value)
+    const expandPath = items => {
+      for (const item of items || []) {
+        if (String(item.id) === String(node.id) || expandPath(item.children)) {
+          nextClosed.delete(String(item.id))
+          return true
+        }
+      }
+      return false
+    }
+    expandPath(technicalOutlines.value)
+    outlineClosed.value = nextClosed
+    await nextTick()
+    bodyOutlineTreeRef.value?.$el?.querySelector?.('.tree-row.selected')?.scrollIntoView?.({ block: 'nearest' })
+  }
+})
+const bodyOutlineTreeRef = ref(null)
 const bodyCategories = computed(() => visibleHomeCategories(bodyReference.value))
 const bodyTabs = computed(() => [
   { id: 'outline', title: '目录' }, { id: 'source', title: '招标文件' },
@@ -2177,16 +2217,12 @@ const OutlineTree = defineComponent({
         controls.push(h('span', { class: ['count-text', failed ? 'failed' : '', technicalWordHealthClass(node)] }, `${outlineActualWordCount(node)} / ${outlineTargetWordCount(node)}字`))
         if (optimizing) {
           controls.push(h(ElTag, { size: 'small', type: 'warning', effect: 'light' }, () => `${optimizeActionLabel(sectionOptimizing.value)}中`))
-          controls.push(h(ElButton, { size: 'small', type: 'warning', plain: true, loading: true, disabled: true }, () => '处理中'))
         } else if (generated) {
           controls.push(h(ElTag, { size: 'small', type: 'success', effect: 'light' }, () => '已完成'))
-          controls.push(h(ElButton, { size: 'small', type: 'warning', plain: true, disabled: operationDisabled, onClick: (event) => { event.stopPropagation(); if (operationDisabled) return; emit('section-generate', node) } }, () => operationDisabled ? '锁定' : '重编'))
         } else if (failed) {
           controls.push(h(ElTag, { size: 'small', type: 'danger', effect: 'light' }, () => '失败'))
-          controls.push(h(ElButton, { size: 'small', type: 'danger', plain: true, disabled: operationDisabled, onClick: (event) => { event.stopPropagation(); if (operationDisabled) return; emit('section-generate', node) } }, () => operationDisabled ? '锁定' : '重试'))
         } else {
           controls.push(h(ElTag, { size: 'small', type: 'info', effect: 'light' }, () => '未生成'))
-          controls.push(h(ElButton, { size: 'small', type: 'primary', plain: true, disabled: operationDisabled, onClick: (event) => { event.stopPropagation(); if (operationDisabled) return; emit('section-generate', node) } }, () => operationDisabled ? '锁定' : '生成'))
         }
       }
       if (props.simple && !hasChildren) controls.push(h('span', { class: 'simple-level' }, node.headingType || 'H4'))
