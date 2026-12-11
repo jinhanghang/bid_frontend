@@ -1044,6 +1044,13 @@
       <el-alert v-if="fullGenerateAction === 'REWRITE'" type="warning" show-icon :closable="false" title="将重新生成已有正文，并按实际生成字数消耗额度。系统会先保存历史版本，新内容生成成功后覆盖对应章节。" style="margin-bottom: 16px" />
       <el-alert v-else-if="fullGenerateAction === 'RETRY_FAILED'" type="info" show-icon :closable="false" title="失败数量仅统计明确失败的章节。本次操作会补齐失败及其他未完成章节，已通过完整性校验的正文将保留。" style="margin-bottom: 16px" />
       <el-form label-width="90px" class="full-generate-form">
+        <el-form-item label="正文排版：">
+          <el-radio-group v-model="fullGenerateForm.illustrationMode">
+            <el-radio-button label="TEXT">纯文字版</el-radio-button>
+            <el-radio-button label="ILLUSTRATED">图文并茂版</el-radio-button>
+          </el-radio-group>
+          <div style="font-size: 12px; color: #909399; line-height: 1.6; margin-top: 6px">按章节内容适量添加流程、组织或关系图示；不适合配图的章节保留文字。配图会增加生成时间和额度消耗。</div>
+        </el-form-item>
         <el-form-item label="知识库：">
           <div class="knowledge-setting">
             <div class="knowledge-actions">

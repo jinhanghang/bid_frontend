@@ -88,6 +88,13 @@
 
         <div class="generator-bottom">
           <div class="option-field field-tables">
+            <label>排版</label>
+            <el-select v-model="form.illustrationMode" aria-label="正文排版">
+              <el-option label="纯文字版" value="TEXT" />
+              <el-option label="图文并茂版" value="ILLUSTRATED" />
+            </el-select>
+          </div>
+          <div class="option-field field-tables">
             <label>表格</label>
             <el-select v-model="form.tableDensity" aria-label="表格数量">
               <template #prefix><el-icon><Grid /></el-icon></template>

@@ -1,12 +1,12 @@
 // 首页到既有工作台的一次性交接；File只保存在当前标签页内存中。
-// 页数、清单和表格等首页配置先保留为草稿，不改变后端生成规则。
+// 首页偏好随创建请求传给工作台；排版默认纯文字，由后端保存到项目配置。
 let ownerId = ''
 let draft = null
 let pending = false
 
 function defaults() {
   return { generationMode: 'UPLOAD', file: null, checklistFile: null, pageCount: 200,
-    projectType: 'SERVICE', knowledgeIds: [], knowledgeOptions: [], tableDensity: 'MEDIUM' }
+    projectType: 'SERVICE', knowledgeIds: [], knowledgeOptions: [], tableDensity: 'MEDIUM', illustrationMode: 'TEXT' }
 }
 
 function bindOwner(userId) {

@@ -235,6 +235,7 @@ async function generateOutline() {
         solutionType: props.options.projectType,
         targetPages: Number(props.options.pageCount) || 200,
         tableDensity: props.options.tableDensity || 'MEDIUM',
+        illustrationMode: props.options.illustrationMode,
         regenerate
       })
     }

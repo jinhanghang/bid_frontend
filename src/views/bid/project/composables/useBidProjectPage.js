@@ -369,6 +369,7 @@ const fullGenerateForm = reactive({
   generationProfile: 'STANDARD',
   writingStyle: 'GENERAL',
   contentDepth: 'STANDARD',
+  illustrationMode: 'TEXT',
 })
 
 const fullGenerateSettingVisible = ref(false)
@@ -3186,6 +3187,7 @@ function openTechnicalFullGenerateDialog(action = 'GENERATE') {
   // 目标字数为空表示“AI 灵活生成”，不再阻止全文或失败章节生成。
   fullGenerateAction.value = action
   resetFullGenerateBlindSetting()
+  fullGenerateForm.illustrationMode = technicalSolution.value?.pageBudget?.illustrationMode || 'TEXT'
   fullGenerateForm.writingStyle = technicalSolution.value?.writingStyle || fullGenerateForm.writingStyle || 'GENERAL'
   fullGenerateForm.contentDepth = fullGenerateForm.contentDepth || 'STANDARD'
   fullGenerateForm.knowledgeIds = collectTechnicalFullGenerateKnowledgeIds()
@@ -3271,6 +3273,7 @@ async function startTechnicalFullGenerate(rewrite = false, skipConfirm = false, 
     const payload = {
       writingStyle: fullGenerateForm.writingStyle || 'GENERAL',
       generationProfile: fullGenerateForm.generationProfile || 'STANDARD',
+      illustrationMode: fullGenerateForm.illustrationMode || 'TEXT',
       useKnowledge: selectedKnowledgeIds.length > 0,
       knowledgeIds: stringifyKnowledgeIds(selectedKnowledgeIds),
       anonymous: !!fullGenerateForm.blindBidEnabled,
